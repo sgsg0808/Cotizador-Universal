@@ -28,7 +28,7 @@
           </div>
         </div>
 
-        <!-- Lista dinámica de costos -->
+        <!-- Lista dinámica de costos con moneda individual (MXN | USD) -->
         <div class="bloque-costos">
           <div class="costos-encabezado">
             <span class="etiqueta-grupo">Costos del proyecto</span>
@@ -36,6 +36,17 @@
               + Agregar costo
             </button>
           </div>
+
+          <!-- Aviso de la API o captura manual de tipo de cambio (solo aparece al usar USD) -->
+          <div id="estadoTipoCambio" class="estado-tc oculto" role="status" aria-live="polite">
+            <span id="textoTipoCambio"></span>
+            <div id="cajaManualTc" class="tc-manual-wrap oculto">
+              <label for="tipoCambioManual">1 USD =</label>
+              <input type="number" id="tipoCambioManual" min="0.01" step="0.01" placeholder="18.50">
+              <span>MXN</span>
+            </div>
+          </div>
+
           <div id="listaCostos" class="lista-costos"></div>
         </div>
 
@@ -57,7 +68,7 @@
         </div>
 
         <div class="campo">
-          <label for="precioLista">Precio de lista unitario ($)</label>
+          <label for="precioLista">Precio de lista unitario (MXN)</label>
           <input type="number" id="precioLista" min="0" step="any" value="168.00">
         </div>
 
@@ -86,10 +97,19 @@
           <span id="margenBadge" class="insignia badge-sano">28.6% · Sano</span>
         </div>
 
+        <!-- Selector de moneda para ver y copiar la cotización final -->
+        <div class="barra-moneda-salida">
+          <span class="etiqueta-secundaria">Mostrar cotización en:</span>
+          <div class="selector-tipo selector-tipo-oscuro" role="group" aria-label="Moneda de resultado">
+            <button type="button" class="tipo-btn moneda-salida-btn activo" data-moneda="MXN">MXN</button>
+            <button type="button" class="tipo-btn moneda-salida-btn" data-moneda="USD">USD</button>
+          </div>
+        </div>
+
         <div class="cifra-principal">
-          <span class="etiqueta-secundaria">Precio final al cliente (total)</span>
+          <span id="etiquetaTotalCliente" class="etiqueta-secundaria">Precio final al cliente (total MXN)</span>
           <strong id="precioTotalCliente">$168.00</strong>
-          <span id="precioUnitarioCliente" class="detalle-unitario">Unitario: $168.00</span>
+          <span id="precioUnitarioCliente" class="detalle-unitario">Unitario: $168.00 MXN</span>
         </div>
 
         <div class="lista-metricas">
@@ -114,7 +134,7 @@
     </section>
 
     <footer class="pie">
-      Tus cálculos se hacen solo en este dispositivo.
+      Tus cálculos se hacen solo en este dispositivo. Al usar USD, solo consultamos el tipo de cambio del día.
     </footer>
   </main>
 
