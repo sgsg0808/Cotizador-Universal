@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cotizador Universal</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="contenedor">
+    <header class="encabezado">
+      <h1>Cotizador Universal</h1>
+      <p class="subtitulo">Ajusta costos, utilidad y descuentos para ver tu margen real al instante.</p>
+    </header>
+
+    <section class="tablero">
+      <!-- Tarjeta izquierda: Campos de entrada -->
+      <div class="tarjeta tarjeta-controles">
+        <div class="fila-doble fila-principal">
+          <div class="campo">
+            <label for="nombreProducto">Producto o servicio (opcional)</label>
+            <input type="text" id="nombreProducto" placeholder="Ej. Caja de 30 galletas">
+          </div>
+
+          <div class="campo">
+            <label for="unidades">Cantidad de unidades</label>
+            <input type="number" id="unidades" min="1" step="1" value="1">
+          </div>
+        </div>
+
+        <!-- Lista dinámica de costos -->
+        <div class="bloque-costos">
+          <div class="costos-encabezado">
+            <span class="etiqueta-grupo">Costos del proyecto</span>
+            <button type="button" id="btnAgregarCosto" class="boton-agregar">
+              + Agregar costo
+            </button>
+          </div>
+          <div id="listaCostos" class="lista-costos"></div>
+        </div>
+
+        <!-- Slider de Utilidad sobre costo (%) -->
+        <div class="campo campo-slider">
+          <div class="slider-encabezado">
+            <label for="utilidadRange">Utilidad sobre costo (%)</label>
+            <div class="slider-caja">
+              <input type="number" id="utilidadInput" min="0" step="0.5" value="40">
+              <span>%</span>
+            </div>
+          </div>
+          <input type="range" id="utilidadRange" min="0" max="100" step="0.5" value="40">
+          <div class="slider-marcas">
+            <span>0%</span>
+            <span>50%</span>
+            <span>100%</span>
+          </div>
+        </div>
+
+        <div class="campo">
+          <label for="precioLista">Precio de lista unitario ($)</label>
+          <input type="number" id="precioLista" min="0" step="any" value="168.00">
+        </div>
+
+        <!-- Slider de Descuento (%) -->
+        <div class="campo campo-slider">
+          <div class="slider-encabezado">
+            <label for="descuentoRange">Descuento (%)</label>
+            <div class="slider-caja">
+              <input type="number" id="descuentoInput" min="0" max="50" step="0.5" value="0">
+              <span>%</span>
+            </div>
+          </div>
+          <input type="range" id="descuentoRange" min="0" max="50" step="0.5" value="0">
+          <div class="slider-marcas">
+            <span>0%</span>
+            <span>25%</span>
+            <span>50%</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tarjeta derecha: Resultados en tiempo real -->
+      <aside class="tarjeta tarjeta-resultados" aria-live="polite">
+        <div class="resultados-top">
+          <span class="etiqueta-superior">Margen real (sobre venta)</span>
+          <span id="margenBadge" class="insignia badge-sano">28.6% · Sano</span>
+        </div>
+
+        <div class="cifra-principal">
+          <span class="etiqueta-secundaria">Precio final al cliente (total)</span>
+          <strong id="precioTotalCliente">$168.00</strong>
+          <span id="precioUnitarioCliente" class="detalle-unitario">Unitario: $168.00</span>
+        </div>
+
+        <div class="lista-metricas">
+          <div class="metrica">
+            <span>Costo real por unidad</span>
+            <strong id="costoRealUnidad">$120.00</strong>
+          </div>
+          <div class="metrica">
+            <span>Utilidad neta por unidad</span>
+            <strong id="utilidadUnidad">$48.00</strong>
+          </div>
+          <div class="metrica">
+            <span>Utilidad neta total del lote</span>
+            <strong id="utilidadTotal">$48.00</strong>
+          </div>
+        </div>
+
+        <button type="button" id="btnCopiar" class="boton-capsula">
+          Copiar cotización
+        </button>
+      </aside>
+    </section>
+
+    <footer class="pie">
+      Tus cálculos se hacen solo en este dispositivo.
+    </footer>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
