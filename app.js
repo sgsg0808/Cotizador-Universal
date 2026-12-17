@@ -3,6 +3,10 @@ const nombreProductoInput = document.getElementById("nombreProducto");
 const unidadesInput = document.getElementById("unidades");
 const listaCostosEl = document.getElementById("listaCostos");
 const btnAgregarCosto = document.getElementById("btnAgregarCosto");
+const estadoTipoCambioEl = document.getElementById("estadoTipoCambio");
+const textoTipoCambioEl = document.getElementById("textoTipoCambio");
+const cajaManualTcEl = document.getElementById("cajaManualTc");
+const tipoCambioManualInput = document.getElementById("tipoCambioManual");
 const utilidadRange = document.getElementById("utilidadRange");
 const utilidadInput = document.getElementById("utilidadInput");
 const precioListaInput = document.getElementById("precioLista");
@@ -11,25 +15,37 @@ const descuentoInput = document.getElementById("descuentoInput");
 
 // Referencias a la tarjeta de resultados
 const margenBadge = document.getElementById("margenBadge");
+const etiquetaTotalClienteEl = document.getElementById("etiquetaTotalCliente");
 const precioTotalClienteEl = document.getElementById("precioTotalCliente");
 const precioUnitarioClienteEl = document.getElementById("precioUnitarioCliente");
 const costoRealUnidadEl = document.getElementById("costoRealUnidad");
 const utilidadUnidadEl = document.getElementById("utilidadUnidad");
 const utilidadTotalEl = document.getElementById("utilidadTotal");
+const botonesMonedaSalida = document.querySelectorAll(".moneda-salida-btn");
 const btnCopiar = document.getElementById("btnCopiar");
 
-// Estado inicial de los renglones de costo
+// Dirección pública de la API gratuita de tipo de cambio
+const URL_API_USD = "https://open.er-api.com/v6/latest/USD";
+
+// Estado inicial de los renglones de costo (todos en MXN por defecto)
 let costos = [
-  { id: 1, nombre: "Insumo principal", monto: 100, tipo: "unidad" },
-  { id: 2, nombre: "Envío o empaque", monto: 20, tipo: "lote" }
+  { id: 1, nombre: "Insumo principal", monto: 100, tipo: "unidad", moneda: "MXN" },
+  { id: 2, nombre: "Envío o empaque", monto: 20, tipo: "lote", moneda: "MXN" }
 ];
 let siguienteId = 3;
 
-// Formateador de moneda en pesos mexicanos
-function formatoMoneda(valor) {
+// Moneda en la que se muestra y copia la cotización final
+let monedaResultado = "MXN";
+
+// Estado del tipo de cambio (vive solo en memoria durante la sesión)
+let tipoCambioActual = null;
+let cargandoApi = false;
+
+// Formateador de moneda dinámico (MXN o USD)
+function formatoMoneda(valor, moneda = "MXN") {
   return new Intl.NumberFormat("es-MX", {
     style: "currency",
-    currency: "MXN",
+    currency: moneda,
     minimumFractionDigits: 2,
     maximumFractionDigits: 2
   }).format(valor);
@@ -44,6 +60,69 @@ function leerNumero(valor, minimo = 0) {
   return numero;
 }
 
+// Revisa si algún renglón de costo o la tarjeta de resultados está usando USD
+function hayUsoDeUsd() {
+  const costoEnUsd = costos.some((costo) => costo.moneda === "USD");
+  return costoEnUsd || monedaResultado === "USD";
+}
+
+// Muestra u oculta el aviso del tipo de cambio y llama a la API solo cuando hace falta
+function verificarNecesidadApi() {
+  if (!hayUsoDeUsd()) {
+    estadoTipoCambioEl.classList.add("oculto");
+    return;
+  }
+
+  estadoTipoCambioEl.classList.remove("oculto");
+  if (!tipoCambioActual) {
+    consultarTipoCambio();
+  }
+}
+
+// Consulta la API pública de tipo de cambio USD -> MXN
+async function consultarTipoCambio() {
+  if (cargandoApi) return;
+  cargandoApi = true;
+
+  estadoTipoCambioEl.classList.remove("oculto", "estado-error");
+  cajaManualTcEl.classList.add("oculto");
+  textoTipoCambioEl.textContent = "Consultando tipo de cambio del día...";
+
+  try {
+    // 1. fetch() hace la petición por internet y espera la respuesta del servidor
+    const respuesta = await fetch(URL_API_USD);
+
+    if (!respuesta.ok) {
+      throw new Error("Respuesta no válida de la API");
+    }
+
+    // 2. .json() convierte el texto recibido en un objeto fácil de leer en JavaScript
+    const datos = await respuesta.json();
+    const valorMxn = datos?.rates?.MXN;
+
+    if (typeof valorMxn !== "number" || valorMxn <= 0) {
+      throw new Error("No se encontró el valor de MXN");
+    }
+
+    tipoCambioActual = valorMxn;
+    tipoCambioManualInput.value = valorMxn.toFixed(2);
+    textoTipoCambioEl.textContent = `1 USD = $${valorMxn.toFixed(2)} MXN (en vivo)`;
+    calcularDesdeUtilidadFija();
+  } catch (error) {
+    // Si no hay internet o falla la API, mostramos un aviso amable y el campo manual
+    estadoTipoCambioEl.classList.add("estado-error");
+    textoTipoCambioEl.textContent =
+      "No pudimos consultar el tipo de cambio en vivo. Escríbelo a mano:";
+    cajaManualTcEl.classList.remove("oculto");
+
+    const manual = leerNumero(tipoCambioManualInput.value, 0);
+    tipoCambioActual = manual > 0 ? manual : null;
+    calcularDesdeUtilidadFija();
+  } finally {
+    cargandoApi = false;
+  }
+}
+
 // Dibuja los renglones de costo en pantalla
 function renderizarCostos() {
   listaCostosEl.innerHTML = "";
@@ -52,6 +131,7 @@ function renderizarCostos() {
   costos.forEach((costo) => {
     const fila = document.createElement("div");
     fila.className = "renglon-costo";
+    const simbolo = costo.moneda === "USD" ? "US$" : "$";
 
     fila.innerHTML = `
       <div class="renglon-inputs">
@@ -62,7 +142,7 @@ function renderizarCostos() {
           value="${costo.nombre}"
         >
         <div class="monto-wrap">
-          <span>$</span>
+          <span>${simbolo}</span>
           <input
             type="number"
             class="costo-monto"
@@ -73,17 +153,31 @@ function renderizarCostos() {
         </div>
       </div>
       <div class="renglon-acciones">
-        <div class="selector-tipo" role="group" aria-label="Tipo de costo">
-          <button
-            type="button"
-            class="tipo-btn ${costo.tipo === "unidad" ? "activo" : ""}"
-            data-tipo="unidad"
-          >Por unidad</button>
-          <button
-            type="button"
-            class="tipo-btn ${costo.tipo === "lote" ? "activo" : ""}"
-            data-tipo="lote"
-          >Por lote</button>
+        <div class="grupo-pastillas">
+          <div class="selector-tipo" role="group" aria-label="Tipo de costo">
+            <button
+              type="button"
+              class="tipo-btn tipo-alcance-btn ${costo.tipo === "unidad" ? "activo" : ""}"
+              data-tipo="unidad"
+            >Por unidad</button>
+            <button
+              type="button"
+              class="tipo-btn tipo-alcance-btn ${costo.tipo === "lote" ? "activo" : ""}"
+              data-tipo="lote"
+            >Por lote</button>
+          </div>
+          <div class="selector-tipo" role="group" aria-label="Moneda del costo">
+            <button
+              type="button"
+              class="tipo-btn tipo-moneda-btn ${costo.moneda === "MXN" ? "activo" : ""}"
+              data-moneda="MXN"
+            >MXN</button>
+            <button
+              type="button"
+              class="tipo-btn tipo-moneda-btn ${costo.moneda === "USD" ? "activo" : ""}"
+              data-moneda="USD"
+            >USD</button>
+          </div>
         </div>
         <button
           type="button"
@@ -96,7 +190,8 @@ function renderizarCostos() {
 
     const inputNombre = fila.querySelector(".costo-nombre");
     const inputMonto = fila.querySelector(".costo-monto");
-    const botonesTipo = fila.querySelectorAll(".tipo-btn");
+    const botonesAlcance = fila.querySelectorAll(".tipo-alcance-btn");
+    const botonesMoneda = fila.querySelectorAll(".tipo-moneda-btn");
     const btnEliminar = fila.querySelector(".btn-eliminar");
 
     inputNombre.addEventListener("input", (e) => {
@@ -108,10 +203,19 @@ function renderizarCostos() {
       calcularDesdeUtilidadFija();
     });
 
-    botonesTipo.forEach((btn) => {
+    botonesAlcance.forEach((btn) => {
       btn.addEventListener("click", () => {
         costo.tipo = btn.dataset.tipo;
         renderizarCostos();
+        calcularDesdeUtilidadFija();
+      });
+    });
+
+    botonesMoneda.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        costo.moneda = btn.dataset.moneda;
+        renderizarCostos();
+        verificarNecesidadApi();
         calcularDesdeUtilidadFija();
       });
     });
@@ -120,6 +224,7 @@ function renderizarCostos() {
       if (costos.length <= 1) return;
       costos = costos.filter((item) => item.id !== costo.id);
       renderizarCostos();
+      verificarNecesidadApi();
       calcularDesdeUtilidadFija();
     });
 
@@ -127,69 +232,79 @@ function renderizarCostos() {
   });
 }
 
-// Suma costos por unidad y reparte los costos por lote entre la cantidad de unidades
-function obtenerCostoRealUnitario() {
+// Calcula el costo real por unidad en MXN (moneda base interna)
+function obtenerCostoRealUnitarioMxn() {
   const unidades = Math.max(1, Math.floor(leerNumero(unidadesInput.value, 1)));
+  const tc = tipoCambioActual && tipoCambioActual > 0 ? tipoCambioActual : 1;
+
   let totalPorUnidad = 0;
   let totalPorLote = 0;
 
   costos.forEach((costo) => {
+    const montoMxn = costo.moneda === "USD" ? costo.monto * tc : costo.monto;
     if (costo.tipo === "unidad") {
-      totalPorUnidad += costo.monto;
+      totalPorUnidad += montoMxn;
     } else {
-      totalPorLote += costo.monto;
+      totalPorLote += montoMxn;
     }
   });
 
   return totalPorUnidad + totalPorLote / unidades;
 }
 
-// Mantiene fija la utilidad (%) y recalcula el precio de lista unitario
+// Mantiene fija la utilidad (%) y recalcula el precio de lista unitario en MXN
 function calcularDesdeUtilidadFija() {
-  const costoRealUnitario = obtenerCostoRealUnitario();
+  const costoRealUnitarioMxn = obtenerCostoRealUnitarioMxn();
   const utilidadPorcentaje = Math.max(0, leerNumero(utilidadInput.value, 0));
-  const nuevoPrecioLista = costoRealUnitario * (1 + utilidadPorcentaje / 100);
+  const nuevoPrecioListaMxn = costoRealUnitarioMxn * (1 + utilidadPorcentaje / 100);
 
-  precioListaInput.value = nuevoPrecioLista.toFixed(2);
-  pintarResultados(costoRealUnitario, nuevoPrecioLista);
+  precioListaInput.value = nuevoPrecioListaMxn.toFixed(2);
+  pintarResultados(costoRealUnitarioMxn, nuevoPrecioListaMxn);
 }
 
 // Si el usuario edita el precio de lista manualmente, recalcula la utilidad (%)
 function calcularDesdePrecioManual() {
-  const costoRealUnitario = obtenerCostoRealUnitario();
-  const precioLista = Math.max(0, leerNumero(precioListaInput.value, 0));
+  const costoRealUnitarioMxn = obtenerCostoRealUnitarioMxn();
+  const precioListaMxn = Math.max(0, leerNumero(precioListaInput.value, 0));
 
-  const utilidadPorcentaje = costoRealUnitario > 0
-    ? ((precioLista - costoRealUnitario) / costoRealUnitario) * 100
+  const utilidadPorcentaje = costoRealUnitarioMxn > 0
+    ? ((precioListaMxn - costoRealUnitarioMxn) / costoRealUnitarioMxn) * 100
     : 0;
   const utilidadSegura = Math.max(0, utilidadPorcentaje);
 
   utilidadInput.value = utilidadSegura.toFixed(1);
   utilidadRange.value = Math.min(100, utilidadSegura);
 
-  pintarResultados(costoRealUnitario, precioLista);
+  pintarResultados(costoRealUnitarioMxn, precioListaMxn);
 }
 
-// Actualiza todas las cifras y el semáforo en la tarjeta oscura
-function pintarResultados(costoRealUnitario, precioLista) {
+// Convierte los resultados desde MXN a la moneda elegida y los pinta en la tarjeta oscura
+function pintarResultados(costoRealUnitarioMxn, precioListaMxn) {
   const unidades = Math.max(1, Math.floor(leerNumero(unidadesInput.value, 1)));
   const descuento = Math.min(50, Math.max(0, leerNumero(descuentoInput.value, 0)));
 
-  const precioUnitarioFinal = precioLista * (1 - descuento / 100);
-  const totalCliente = precioUnitarioFinal * unidades;
+  const precioUnitarioFinalMxn = precioListaMxn * (1 - descuento / 100);
+  const totalClienteMxn = precioUnitarioFinalMxn * unidades;
 
-  const utilidadPorUnidad = precioUnitarioFinal - costoRealUnitario;
-  const utilidadTotalLote = utilidadPorUnidad * unidades;
+  const utilidadPorUnidadMxn = precioUnitarioFinalMxn - costoRealUnitarioMxn;
+  const utilidadTotalLoteMxn = utilidadPorUnidadMxn * unidades;
 
-  const margenPorcentaje = precioUnitarioFinal > 0
-    ? (utilidadPorUnidad / precioUnitarioFinal) * 100
+  const margenPorcentaje = precioUnitarioFinalMxn > 0
+    ? (utilidadPorUnidadMxn / precioUnitarioFinalMxn) * 100
     : 0;
 
-  precioTotalClienteEl.textContent = formatoMoneda(totalCliente);
-  precioUnitarioClienteEl.textContent = `Unitario: ${formatoMoneda(precioUnitarioFinal)}`;
-  costoRealUnidadEl.textContent = formatoMoneda(costoRealUnitario);
-  utilidadUnidadEl.textContent = formatoMoneda(utilidadPorUnidad);
-  utilidadTotalEl.textContent = formatoMoneda(utilidadTotalLote);
+  // Si la tarjeta está en USD y ya tenemos tipo de cambio, dividimos entre el tipo de cambio
+  const mostrarUsd = monedaResultado === "USD" && tipoCambioActual && tipoCambioActual > 0;
+  const divisor = mostrarUsd ? tipoCambioActual : 1;
+  const monedaVisible = mostrarUsd ? "USD" : "MXN";
+
+  etiquetaTotalClienteEl.textContent = `Precio final al cliente (total ${monedaVisible})`;
+  precioTotalClienteEl.textContent = formatoMoneda(totalClienteMxn / divisor, monedaVisible);
+  precioUnitarioClienteEl.textContent =
+    `Unitario: ${formatoMoneda(precioUnitarioFinalMxn / divisor, monedaVisible)} ${monedaVisible}`;
+  costoRealUnidadEl.textContent = formatoMoneda(costoRealUnitarioMxn / divisor, monedaVisible);
+  utilidadUnidadEl.textContent = formatoMoneda(utilidadPorUnidadMxn / divisor, monedaVisible);
+  utilidadTotalEl.textContent = formatoMoneda(utilidadTotalLoteMxn / divisor, monedaVisible);
 
   actualizarSemaforo(margenPorcentaje);
 }
@@ -214,13 +329,37 @@ function actualizarSemaforo(margen) {
   }
 }
 
+// Selector de moneda en la tarjeta oscura de resultados
+botonesMonedaSalida.forEach((btn) => {
+  btn.addEventListener("click", () => {
+    monedaResultado = btn.dataset.moneda;
+    botonesMonedaSalida.forEach((b) => b.classList.toggle("activo", b === btn));
+    verificarNecesidadApi();
+    pintarResultados(
+      obtenerCostoRealUnitarioMxn(),
+      Math.max(0, leerNumero(precioListaInput.value, 0))
+    );
+  });
+});
+
+// Captura manual de tipo de cambio (cuando falla la API o no hay internet)
+tipoCambioManualInput.addEventListener("input", () => {
+  const manual = leerNumero(tipoCambioManualInput.value, 0);
+  tipoCambioActual = manual > 0 ? manual : null;
+  if (tipoCambioActual) {
+    textoTipoCambioEl.textContent = `1 USD = $${tipoCambioActual.toFixed(2)} MXN (manual)`;
+  }
+  calcularDesdeUtilidadFija();
+});
+
 // Eventos de botones y sliders
 btnAgregarCosto.addEventListener("click", () => {
   costos.push({
     id: siguienteId++,
     nombre: "",
     monto: 0,
-    tipo: "unidad"
+    tipo: "unidad",
+    moneda: "MXN"
   });
   renderizarCostos();
 });
@@ -244,7 +383,7 @@ precioListaInput.addEventListener("input", calcularDesdePrecioManual);
 descuentoRange.addEventListener("input", () => {
   descuentoInput.value = descuentoRange.value;
   pintarResultados(
-    obtenerCostoRealUnitario(),
+    obtenerCostoRealUnitarioMxn(),
     Math.max(0, leerNumero(precioListaInput.value, 0))
   );
 });
@@ -253,7 +392,7 @@ descuentoInput.addEventListener("input", () => {
   const valor = Math.min(50, Math.max(0, leerNumero(descuentoInput.value, 0)));
   descuentoRange.value = valor;
   pintarResultados(
-    obtenerCostoRealUnitario(),
+    obtenerCostoRealUnitarioMxn(),
     Math.max(0, leerNumero(precioListaInput.value, 0))
   );
 });
@@ -263,6 +402,7 @@ btnCopiar.addEventListener("click", async () => {
   const producto = nombreProductoInput.value.trim();
   const unidades = Math.max(1, Math.floor(leerNumero(unidadesInput.value, 1)));
   const descuento = Math.min(50, Math.max(0, leerNumero(descuentoInput.value, 0)));
+  const monedaVisible = monedaResultado === "USD" && tipoCambioActual > 0 ? "USD" : "MXN";
 
   const titulo = producto ? `*Cotización · ${producto}*` : "*Cotización*";
 
@@ -271,7 +411,7 @@ btnCopiar.addEventListener("click", async () => {
     `• Unidades: ${unidades}`,
     `• Precio unitario: ${precioUnitarioClienteEl.textContent.replace("Unitario: ", "")}`,
     descuento > 0 ? `• Descuento aplicado: ${descuento}%` : null,
-    `*Total: ${precioTotalClienteEl.textContent}*`
+    `*Total: ${precioTotalClienteEl.textContent} ${monedaVisible}*`
   ]
     .filter(Boolean)
     .join("\n");
